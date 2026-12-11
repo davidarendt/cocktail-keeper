@@ -1,5 +1,5 @@
 // src/components/CocktailForm.tsx
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import { inp, btnPrimary, btnSecondary, colors, card, textGradient, shadows } from "../styles"
 import type { Unit, IngredientLine, Tag, DevelopmentStatus } from "../types"
 
@@ -63,6 +63,60 @@ export function CocktailForm(props: Props) {
   const [suggestFor, setSuggestFor] = useState<number | null>(null)
   const [ingOpen, setIngOpen] = useState(false)
   const [ingIndex, setIngIndex] = useState(-1)
+
+  // drag and drop state
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
+  const [isMobile, setIsMobile] = useState(false)
+
+  // Detect mobile vs desktop
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768)
+    }
+    checkMobile()
+    window.addEventListener('resize', checkMobile)
+    return () => window.removeEventListener('resize', checkMobile)
+  }, [])
+
+  // Drag handlers
+  const handleDragStart = (index: number) => {
+    setDraggedIndex(index)
+  }
+
+  const handleDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault()
+    setDragOverIndex(index)
+  }
+
+  const handleDragLeave = () => {
+    setDragOverIndex(null)
+  }
+
+  const handleDrop = (e: React.DragEvent, dropIndex: number) => {
+    e.preventDefault()
+    if (draggedIndex === null || draggedIndex === dropIndex) {
+      setDraggedIndex(null)
+      setDragOverIndex(null)
+      return
+    }
+
+    setLines(prev => {
+      const newLines: IngredientLine[] = [...prev]
+      const draggedItem = newLines[draggedIndex]
+      newLines.splice(draggedIndex, 1)
+      newLines.splice(dropIndex, 0, draggedItem)
+      return newLines.map((x: IngredientLine, idx: number) => ({ ...x, position: idx + 1 }))
+    })
+
+    setDraggedIndex(null)
+    setDragOverIndex(null)
+  }
+
+  const handleDragEnd = () => {
+    setDraggedIndex(null)
+    setDragOverIndex(null)
+  }
 
 
   // fetch suggestions when the active row text changes
@@ -432,16 +486,85 @@ export function CocktailForm(props: Props) {
         
         <div style={{ display: "grid", gap: 16 }}>
         {lines.map((ln, i) => (
-            <div key={i} style={{ 
-              display: "grid", 
-              gridTemplateColumns: "2fr 1fr 1fr auto", 
-              gap: 12,
-              alignItems: "end",
-              padding: 16,
-              background: colors.glass,
-              borderRadius: 8,
-              border: `1px solid ${colors.glassBorder}`
-            }}>
+            <div 
+              key={i} 
+              draggable={!isMobile}
+              onDragStart={() => handleDragStart(i)}
+              onDragOver={(e) => handleDragOver(e, i)}
+              onDragLeave={handleDragLeave}
+              onDrop={(e) => handleDrop(e, i)}
+              onDragEnd={handleDragEnd}
+              style={{ 
+                display: "grid", 
+                gridTemplateColumns: isMobile ? "2fr 1fr 1fr auto" : "auto 2fr 1fr 1fr auto", 
+                gap: 12,
+                alignItems: "end",
+                padding: 16,
+                background: colors.glass,
+                borderRadius: 8,
+                border: `1px solid ${colors.glassBorder}`,
+                opacity: draggedIndex === i ? 0.5 : 1,
+                cursor: !isMobile ? "move" : "default",
+                transition: "opacity 0.2s ease"
+              }}>
+              {/* Drag handle for desktop */}
+              {!isMobile && (
+                <div 
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "grab",
+                    padding: "8px 6px",
+                    userSelect: "none",
+                    opacity: 0.7,
+                    transition: "opacity 0.2s ease"
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.opacity = "1"
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.opacity = "0.7"
+                  }}
+                  onMouseDown={(e) => {
+                    e.currentTarget.style.cursor = "grabbing"
+                    e.stopPropagation()
+                  }}
+                  onMouseUp={(e) => {
+                    e.currentTarget.style.cursor = "grab"
+                  }}
+                  title="Drag to reorder"
+                >
+                  <div style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 2,
+                    alignItems: "center"
+                  }}>
+                    <div style={{
+                      width: "12px",
+                      height: "2px",
+                      background: colors.text,
+                      borderRadius: "1px",
+                      opacity: 0.5
+                    }}></div>
+                    <div style={{
+                      width: "12px",
+                      height: "2px",
+                      background: colors.text,
+                      borderRadius: "1px",
+                      opacity: 0.5
+                    }}></div>
+                    <div style={{
+                      width: "12px",
+                      height: "2px",
+                      background: colors.text,
+                      borderRadius: "1px",
+                      opacity: 0.5
+                    }}></div>
+                  </div>
+                </div>
+              )}
               <div style={{ position: "relative" }}>
                 <label style={{ 
                   display: "block", 
@@ -551,63 +674,68 @@ export function CocktailForm(props: Props) {
             </select>
               </div>
 
-              <div style={{ display: "flex", gap: 8, alignItems: "end", flexDirection: "column" }}>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button 
-                    type="button" 
-                    onClick={()=>{
-                      if (i > 0) {
-                        setLines(prev => {
-                          const newLines: IngredientLine[] = [...prev]
-                          // Swap with previous item
-                          const temp = newLines[i-1]
-                          newLines[i-1] = newLines[i]
-                          newLines[i] = temp
-                          // Update positions
-                          return newLines.map((x: IngredientLine, idx: number) => ({ ...x, position: idx + 1 }))
-                        })
-                      }
-                    }}
-                    disabled={i === 0}
-                    style={{
-                      ...btnSecondary,
-                      fontSize: 11,
-                      padding: "6px 10px",
-                      opacity: i === 0 ? 0.5 : 1,
-                      cursor: i === 0 ? "not-allowed" : "pointer"
-                    }}
-                    title="Move up"
-                  >
-                    ⬆️
-                  </button>
-                  <button 
-                    type="button" 
-                    onClick={()=>{
-                      if (i < lines.length - 1) {
-                        setLines(prev => {
-                          const newLines: IngredientLine[] = [...prev]
-                          // Swap with next item
-                          const temp = newLines[i]
-                          newLines[i] = newLines[i+1]
-                          newLines[i+1] = temp
-                          // Update positions
-                          return newLines.map((x: IngredientLine, idx: number) => ({ ...x, position: idx + 1 }))
-                        })
-                      }
-                    }}
-                    disabled={i === lines.length - 1}
-                    style={{
-                      ...btnSecondary,
-                      fontSize: 11,
-                      padding: "6px 10px",
-                      opacity: i === lines.length - 1 ? 0.5 : 1,
-                      cursor: i === lines.length - 1 ? "not-allowed" : "pointer"
-                    }}
-                    title="Move down"
-                  >
-                    ⬇️
-                  </button>
-                </div>
+              <div style={{ display: "flex", gap: 8, alignItems: "end", flexDirection: isMobile ? "column" : "row" }}>
+                {/* Up/Down buttons for mobile only */}
+                {isMobile && (
+                  <div style={{ display: "flex", gap: 4 }}>
+                    <button 
+                      type="button" 
+                      onClick={()=>{
+                        if (i > 0) {
+                          setLines(prev => {
+                            const newLines: IngredientLine[] = [...prev]
+                            // Swap with previous item
+                            const temp = newLines[i-1]
+                            newLines[i-1] = newLines[i]
+                            newLines[i] = temp
+                            // Update positions
+                            return newLines.map((x: IngredientLine, idx: number) => ({ ...x, position: idx + 1 }))
+                          })
+                        }
+                      }}
+                      disabled={i === 0}
+                      style={{
+                        ...btnSecondary,
+                        fontSize: 14,
+                        padding: "8px 12px",
+                        opacity: i === 0 ? 0.5 : 1,
+                        cursor: i === 0 ? "not-allowed" : "pointer",
+                        minWidth: "44px"
+                      }}
+                      title="Move up"
+                    >
+                      ↑
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={()=>{
+                        if (i < lines.length - 1) {
+                          setLines(prev => {
+                            const newLines: IngredientLine[] = [...prev]
+                            // Swap with next item
+                            const temp = newLines[i]
+                            newLines[i] = newLines[i+1]
+                            newLines[i+1] = temp
+                            // Update positions
+                            return newLines.map((x: IngredientLine, idx: number) => ({ ...x, position: idx + 1 }))
+                          })
+                        }
+                      }}
+                      disabled={i === lines.length - 1}
+                      style={{
+                        ...btnSecondary,
+                        fontSize: 14,
+                        padding: "8px 12px",
+                        opacity: i === lines.length - 1 ? 0.5 : 1,
+                        cursor: i === lines.length - 1 ? "not-allowed" : "pointer",
+                        minWidth: "44px"
+                      }}
+                      title="Move down"
+                    >
+                      ↓
+                    </button>
+                  </div>
+                )}
                 <button 
                   type="button" 
                   onClick={()=>{
@@ -615,8 +743,9 @@ export function CocktailForm(props: Props) {
                   }} 
                   style={{
                     ...btnSecondary,
-                    fontSize: 11,
-                    padding: "8px 12px"
+                    fontSize: 14,
+                    padding: "8px 12px",
+                    minWidth: "44px"
                   }}
                   title="Delete ingredient"
                 >
@@ -631,8 +760,9 @@ export function CocktailForm(props: Props) {
                     }} 
                     style={{
                       ...btnPrimary,
-                      fontSize: 11,
-                      padding: "8px 12px"
+                      fontSize: 14,
+                      padding: "8px 12px",
+                      minWidth: "44px"
                     }}
                     title="Add ingredient"
                   >
