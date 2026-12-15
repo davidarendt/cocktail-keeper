@@ -66,7 +66,7 @@ export function CocktailForm(props: Props) {
 
   // drag and drop state
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
+  const [, setDragOverIndex] = useState<number | null>(null)
   const [isMobile, setIsMobile] = useState(false)
 
   // Detect mobile vs desktop
